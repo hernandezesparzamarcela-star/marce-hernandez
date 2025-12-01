@@ -1,0 +1,242 @@
+<html lang="es"> 
+<head> 
+    <meta charset="UTF-8" />
+    <title>Bob Dibujado - Rebote Constante</title>
+    <script src="//cdn.jsdelivr.net/npm/phaser@3.11.0/dist/phaser.js"></script>
+    <style type="text/css">
+        body {
+            margin: 0;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body>
+
+<script type="text/javascript">
+
+var config = {
+    type: Phaser.AUTO,
+    width: 800, 
+    height: 600,
+    physics: {
+        default: 'arcade',
+        arcade: {
+            gravity: { y: 200 },
+            debug: false
+        }
+    },
+    scene: {
+        preload: preload,
+        create: create,
+        update: update
+    }
+};
+
+var player;
+var flors;
+var lapizs; 
+var platforms;
+var cursors;
+var score = 0;
+var gameOver = false;
+var scoreText;
+var lives = 3;
+var livesText;
+var isHurt = false;
+var jumps = 0; 
+var maxJumps = 2;
+
+var game = new Phaser.Game(config);
+
+function preload ()
+{
+    this.load.image('biki','biki.png'); 
+    this.load.image('ground', 'platform.png');
+    this.load.image('flor', 'flor.png'); 
+    this.load.image('lapiz', 'lapiz.png'); 
+    this.load.spritesheet('New Piskel', 'New Piskel.png', { frameWidth: 32, frameHeight: 32 });
+}
+
+function create ()
+{
+    // --- Configuración del Mundo y la Cámara ---
+    this.physics.world.setBounds(0, 0, 1600, 600); 
+    this.add.tileSprite(800, 300, 1600, 600, 'biki'); 
+
+    platforms = this.physics.add.staticGroup();
+
+    // Plataformas
+    platforms.create(800, 580, 'ground').setScale(4).refreshBody(); 
+    platforms.create(650, 480, 'ground');         
+    platforms.create(150, 400, 'ground');         
+    platforms.create(400, 300, 'ground').setScale(0.75); 
+    platforms.create(750, 200, 'ground');         
+    platforms.create(950, 400, 'ground');         
+    platforms.create(1200, 300, 'ground');        
+    platforms.create(1450, 200, 'ground');        
+    platforms.create(1300, 500, 'ground').setScale(0.5); 
+    platforms.create(1550, 450, 'ground');        
+
+    // El jugador (Piskel)
+    player = this.physics.add.sprite(100, 450, 'New Piskel');
+    player.setBounce(0.2);
+    player.setCollideWorldBounds(true);
+
+    this.cameras.main.setBounds(0, 0, 1600, 600);
+    this.cameras.main.startFollow(player, true, 0.09, 0.09);
+
+    // Animaciones del Piskel
+    this.anims.create({ key: 'left', frames: this.anims.generateFrameNumbers('New Piskel', { start: 0, end: 3 }), frameRate: 10, repeat: -1 });
+    this.anims.create({ key: 'turn', frames: [ { key: 'New Piskel', frame: 5 } ], frameRate: 20 });
+    this.anims.create({ key: 'right', frames: this.anims.generateFrameNumbers('New Piskel', { start: 2, end: 5 }), frameRate: 10, repeat: -1 });
+
+    cursors = this.input.keyboard.createCursorKeys();
+
+    lapizs = this.physics.add.group();
+
+    scoreText = this.add.text(16, 16, 'Puntuación: 0', { fontSize: '32px', fill: '#000000' }).setScrollFactor(0); 
+    livesText = this.add.text(16, 50, 'Vidas: 3', { fontSize: '32px', fill: '  #f13cf8 ' }).setScrollFactor(0);  
+    
+    flors = this.physics.add.group();
+    
+    generateFlores.call(this);
+
+    // Colisiones
+    this.physics.add.collider(player, platforms, resetJumps, null, this); 
+    this.physics.add.collider(flors, platforms);
+    this.physics.add.collider(lapizs, platforms);
+    this.physics.add.overlap(player, flors, collectStar, null, this);
+    
+    this.physics.add.collider(player, lapizs, hitLapiz, checkHurtState, this);
+}
+
+// --- FUNCIÓN PARA GENERAR LÁPICES REBOTANDO CONSTANTEMENTE ---
+function generateLapiz() {
+    lapizs.clear(true, true); 
+
+    // Generar 3 lápices que caen desde arriba
+    for (let i = 0; i < 4; i++) {
+        var x = Phaser.Math.Between(100, 1500); 
+        var y = Phaser.Math.Between(-500, -50); 
+        
+        var lapiz = lapizs.create(x, y, 'lapiz'); 
+        
+        // --- CAMBIO CLAVE: Rebote casi perfecto ---
+        lapiz.setBounce(0.98); // ¡Esto hará que reboten casi sin parar!
+        
+        lapiz.setCollideWorldBounds(true);
+        lapiz.allowGravity = true;
+
+        //una pequeña velocidad horizontal inicial para que se muevan lateralmente
+        lapiz.setVelocityX(Phaser.Math.Between(-100, 100));
+        
+        //  la fricción a 0 para que no se frene al tocar la plataforma
+        lapiz.setFrictionX(0); 
+    }
+}
+
+
+function generateFlores ()
+{
+    flors.clear(true, true);
+    
+    for (let i = 0; i < 25; i++) {
+        let florX = Phaser.Math.Between(10, 1590);
+        let florY = Phaser.Math.Between(-500, -50); 
+        
+        flors.create(florX, florY, 'flor')
+             .setBounceY(Phaser.Math.FloatBetween(0.4, 0.8));
+    }
+}
+
+function checkHurtState (player, lapiz)
+{
+    return !isHurt;
+}
+
+function resetJumps() {
+    jumps = 0;
+}
+
+function update ()
+{
+    if (gameOver) return;
+
+    // Movimiento del Piskel
+    if (cursors.left.isDown)
+    {
+        player.setVelocityX(-160);
+        player.anims.play('left', true);
+    }
+    else if (cursors.right.isDown)
+    {
+        player.setVelocityX(160);
+        player.anims.play('right', true);
+    }
+    else
+    {
+        player.setVelocityX(0);
+        player.anims.play('turn');
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(cursors.up))
+    {
+        if (jumps < maxJumps)
+        {
+            player.setVelocityY(-330);
+            jumps++; 
+        }
+    }
+    
+    if (isHurt) {
+        player.alpha = (player.alpha === 1) ? 0.5 : 1; 
+    }
+}
+
+function collectStar (player, flor)
+{
+    flor.disableBody(true, true);
+
+    score += 10;
+    scoreText.setText('Puntuación: ' + score);
+
+    if (flors.countActive(true) === 0)
+    {
+        generateFlores.call(this);
+        generateLapiz.call(this); // Genera los lápices que rebotan sin parar
+    }
+}
+
+function hitLapiz (player, lapiz)
+{
+    lives -= 1;
+    livesText.setText('Vidas: ' + lives);
+    
+    if (lives === 0)
+    {
+        this.physics.pause();
+        player.setTint(0xff0000);
+        player.anims.play('turn');
+        gameOver = true;
+    }
+    else 
+    {
+        isHurt = true;
+        player.setVelocity(0, 0); 
+        
+        player.x = 100; 
+        player.y = 450;
+        
+        // Empujar el lápiz para evitar daño doble
+        lapiz.setVelocity(Phaser.Math.Between(-200, 200), -200);
+        this.time.delayedCall(2000, function() {
+            isHurt = false;
+            player.alpha = 1; 
+        }, [], this);
+    }
+}
+
+</script>
+
+</body>
+</html>
